@@ -5,85 +5,27 @@ Write-Host "开始优化..." -ForegroundColor Cyan
 # ============================================
 # 一、电源拉满
 # ============================================
-Write-Host "极致性能电源方案" -ForegroundColor Gray
-
-$perfLine = powercfg /l | Select-String -Pattern "卓越性能|Ultimate Performance"
-if ($perfLine) {
-    $guid = ($perfLine -split '\s+')[3]
-    powercfg -setactive $guid
-    Write-Host "  卓越性能已启用" -ForegroundColor Green
-} else {
-    Write-Host "  未找到卓越性能，添加并启用..." -ForegroundColor Yellow
-    $result = powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 2>&1
-    $perfLine = powercfg /l | Select-String -Pattern "卓越性能|Ultimate Performance"
-    if ($perfLine) {
-        $guid = ($perfLine -split '\s+')[3]
-        powercfg -setactive $guid
-        Write-Host "  卓越性能已启用" -ForegroundColor Green
-    } else {
-        Write-Host "  添加失败，手动检查" -ForegroundColor Red
-    }
-}
-
-Write-Host "显示器永不关闭" -ForegroundColor Gray
-powercfg -change -monitor-timeout-ac 0
-
-Write-Host "硬盘永不休眠" -ForegroundColor Gray
-powercfg -change -disk-timeout-ac 0
-
-Write-Host "系统永不休眠" -ForegroundColor Gray
-powercfg -change -standby-timeout-ac 0
+设置 -> 系统 -> 电源和电池 里把电源模式按需选成 “平衡” 或 “最佳性能”
 
 # ============================================
 # 二、远程桌面全开
 # ============================================
-Write-Host "远程桌面 + 网络改专用" -ForegroundColor Gray
+# 1. 开启远程桌面连接（不走组策略强锁，方便日后在设置里随时开关）
+Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections" -Value 0 -Type DWord
 
-Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private -ErrorAction SilentlyContinue
+# 2. 强制保留网络级身份验证（NLA = 1，安全底线）
+Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" -Name "UserAuthentication" -Value 1 -Type DWord
 
-If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services")) {
-    New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Name "fDenyTSConnections" -Value 0 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" -Name "UserAuthentication" -Value 0 -Type DWord -Force
+# 3. 放行 Windows 防火墙的“远程桌面”规则（仅限专用/域网络生效，更安全）
+Enable-NetFirewallRule -DisplayGroup "远程桌面"
 
-Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections" -Value 0 -Type DWord -Force
-If (!(Test-Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp")) {
-    New-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" -Name "UserAuthentication" -Value 0 -Type DWord -Force
+# 4. 启动远程桌面服务并设为自动
+Set-Service -Name "TermService" -StartupType Automatic
+Start-Service -Name "TermService"
 
-netsh advfirewall firewall set rule group="远程桌面" new enable=Yes 2>$null
-
-Set-Service TermService -StartupType Automatic -ErrorAction SilentlyContinue
-Start-Service TermService -ErrorAction SilentlyContinue
-
-Write-Host "  远程桌面已开，端口3389" -ForegroundColor Green
-
-# ============================================
-# 三、Windows Update 全禁
-# ============================================
-Write-Host "Windows Update 全禁" -ForegroundColor Gray
-
-If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate")) {
-    New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" -Name "ExcludeWUDriversInQualityUpdate" -Value 1 -Type DWord -Force
-
-If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DriverSearching")) {
-    New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DriverSearching" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DriverSearching" -Name "SearchOrderConfig" -Value 0 -Type DWord -Force
-
-If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AU")) {
-    New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AU" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AU" -Name "AUOptions" -Value 2 -Type DWord -Force
-
-Set-Service wuauserv -StartupType Disabled -ErrorAction SilentlyContinue
-Stop-Service wuauserv -Force -ErrorAction SilentlyContinue
-
-Write-Host "  Windows Update 已掐死" -ForegroundColor Green
+日后不想用了，一键关闭还原命令
+Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections" -Value 1 -Type DWord
+Disable-NetFirewallRule -DisplayGroup "远程桌面"
 
 # ============================================
 # 四、粘滞键/筛选键/切换键 永久禁用
@@ -98,146 +40,15 @@ Write-Host "  Windows Update 已掐死" -ForegroundColor Green
 尤其注意把「按 Shift 键五次可开启黏滞键」这类热键选项也关掉
 # 1. 黏滞键：禁用连按5次Shift (502)
 Set-ItemProperty "HKCU:\Control Panel\Accessibility\StickyKeys" -Name "Flags" -Value "502"
-# ============================================
-# 五、系统还原 + 卷影复制 全干掉
-# ============================================
-Write-Host "干掉系统还原和卷影复制" -ForegroundColor Gray
 
-# 注册表禁用系统还原
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore" -Name "RPSessionInterval" -Value 0 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore" -Name "DisableSR" -Value 1 -Type DWord -Force
-
-# 禁用系统还原服务
-Stop-Service -Name "srservice" -Force -ErrorAction SilentlyContinue
-Set-Service -Name "srservice" -StartupType Disabled -ErrorAction SilentlyContinue
-
-# 禁用卷影复制服务
-Stop-Service -Name "VSS" -Force -ErrorAction SilentlyContinue
-Set-Service -Name "VSS" -StartupType Disabled -ErrorAction SilentlyContinue
-
-# 禁用系统还原计划任务
-schtasks /Change /TN "Microsoft\Windows\SystemRestore\SR" /Disable 2>$null
-
-Write-Host "  系统还原/卷影复制 已彻底干掉" -ForegroundColor Green
 
 # ============================================
-# 六、隐私权限全开
+
+
+
+#用成熟的可视化工具或系统自带开关，远比直接跑来路不明的 PowerShell 脚本靠谱得多。不要用自己搞的奇怪命令。会出问题。懒人安全首选：O&O ShutUp10++
 # ============================================
-Write-Host "麦克风权限开启" -ForegroundColor Gray
-Set-ItemProperty -Path "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone" -Name "Value" -Value "Allow" -ErrorAction SilentlyContinue
 
-Write-Host "摄像头权限开启" -ForegroundColor Gray
-Set-ItemProperty -Path "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\camera" -Name "Value" -Value "Allow" -ErrorAction SilentlyContinue
-
-Write-Host "定位权限开启" -ForegroundColor Gray
-Set-ItemProperty -Path "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location" -Name "Value" -Value "Allow" -ErrorAction SilentlyContinue
-
-# ============================================
-# 七、组策略掐死所有遥测与偷窥
-# ============================================
-Write-Host "组策略全面封杀遥测..." -ForegroundColor Gray
-
-If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy")) {
-    New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy" -Name "LetAppsAccessCamera" -Value 2 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy" -Name "LetAppsAccessMicrophone" -Value 2 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy" -Name "LetAppsAccessAccountInfo" -Value 2 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy" -Name "LetAppsAccessContacts" -Value 2 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy" -Name "LetAppsAccessCallHistory" -Value 2 -Type DWord -Force
-
-If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection")) {
-    New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" -Name "AllowTelemetry" -Value 0 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" -Name "AllowDeviceNameInTelemetry" -Value 0 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" -Name "DoNotShowFeedbackNotifications" -Value 1 -Type DWord -Force
-
-If (!(Test-Path "HKCU:\SOFTWARE\Policies\Microsoft\Windows\DataCollection")) {
-    New-Item -Path "HKCU:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKCU:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" -Name "AllowTelemetry" -Value 0 -Type DWord -Force
-
-If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search")) {
-    New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search" -Name "AllowCortana" -Value 0 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search" -Name "AllowSearchToUseLocation" -Value 0 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search" -Name "AllowCloudSearch" -Value 0 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search" -Name "AllowCortanaAboveLock" -Value 0 -Type DWord -Force
-
-If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System")) {
-    New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" -Name "PublishUserActivities" -Value 0 -Type DWord -Force
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" -Name "UploadUserActivities" -Value 0 -Type DWord -Force
-
-If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppCompat")) {
-    New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppCompat" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppCompat" -Name "DisableUAR" -Value 1 -Type DWord -Force
-
-If (!(Test-Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo")) {
-    New-Item -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo" -Name "Enabled" -Value 0 -Type DWord -Force
-
-If (!(Test-Path "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo")) {
-    New-Item -Path "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo" -Force | Out-Null
-}
-Set-ItemProperty -Path "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo" -Name "Enabled" -Value 0 -Type DWord -Force
-
-Get-Service -Name DiagTrack -ErrorAction SilentlyContinue | Set-Service -StartupType Disabled
-Stop-Service -Name DiagTrack -Force -ErrorAction SilentlyContinue
-Get-Service -Name dmwappushservice -ErrorAction SilentlyContinue | Set-Service -StartupType Disabled
-Stop-Service -Name dmwappushservice -Force -ErrorAction SilentlyContinue
-
-Write-Host "  遥测/Cortana/活动历史/广告ID 全部掐死" -ForegroundColor Green
-
-# ============================================
-# 八、计划任务封杀
-# ============================================
-Write-Host "禁用遥测计划任务..." -ForegroundColor Gray
-
-$tasksToKill = @(
-    "\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser",
-    "\Microsoft\Windows\Application Experience\ProgramDataUpdater",
-    "\Microsoft\Windows\Application Experience\StartupAppTask",
-    "\Microsoft\Windows\Customer Experience Improvement Program\Consolidator",
-    "\Microsoft\Windows\Customer Experience Improvement Program\KernelCeipTask",
-    "\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip",
-    "\Microsoft\Windows\Windows Error Reporting\QueueReporting",
-    "\Microsoft\Windows\Feedback\Siuf\DmClient",
-    "\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload",
-    "\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector",
-    "\Microsoft\Windows\SystemRestore\SR"
-)
-
-foreach ($task in $tasksToKill) {
-    Disable-ScheduledTask -TaskName (Split-Path $task -Leaf) -TaskPath (Split-Path $task) -ErrorAction SilentlyContinue
-}
-
-Write-Host "  计划任务已禁用" -ForegroundColor Green
-
-# ============================================
-# 九、桌面响应
-# ============================================
-Write-Host "菜单弹出加速" -ForegroundColor Gray
-Set-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "MenuShowDelay" -Value 150
-
-Write-Host "程序无响应超时 2s" -ForegroundColor Gray
-Set-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "HungAppTimeout" -Value 2000
-
-Write-Host "服务关闭超时 3s" -ForegroundColor Gray
-Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control" -Name "WaitToKillServiceTimeout" -Value 3000
-
-Write-Host "等待程序关闭 3s" -ForegroundColor Gray
-Set-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "WaitToKillAppTimeout" -Value 3000
-
-Write-Host "自动结束无响应任务" -ForegroundColor Gray
-Set-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "AutoEndTasks" -Value 1
-
-# ============================================
 # 十、文件系统
 # ============================================
 Write-Host "启用长路径支持" -ForegroundColor Gray
@@ -246,36 +57,22 @@ Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name
 # ============================================
 # 十一、资源管理器
 # ============================================
-Write-Host "资源管理器→此电脑" -ForegroundColor Gray
-Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "LaunchTo" -Value 1
-
 Write-Host "显示文件扩展名" -ForegroundColor Gray
-Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "HideFileExt" -Value 0
-
 Write-Host "显示隐藏文件" -ForegroundColor Gray
-Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "Hidden" -Value 1
+
 
 # ============================================
+
 #默认的 time.windows.com 在国内有时不太稳定。可以尝试把它换成阿里云的 NTP 服务器，然后强制同步。
-w32tm /config /manualpeerlist:"ntp.aliyun.com" /syncfromflags:manual /update
+Start-Service w32time
+w32tm /config /manualpeerlist:"ntp.aliyun.com cn.ntp.org.cn pool.ntp.org time.cloudflare.com" /syncfromflags:manual /update
 w32tm /resync
-#跑一次状态查询，确认时间源已经变了：
 w32tm /query /status
-
-Write-Host ""
-Write-Host "================================================" -ForegroundColor Cyan
-Write-Host "  调优完成！" -ForegroundColor Green
-Write-Host "  远程桌面 : 3389 已开" -ForegroundColor Cyan
-Write-Host "  遥测 : 组策略+注册表+计划任务 三重掐死" -ForegroundColor Cyan
-Write-Host "  Windows Update : 已禁用" -ForegroundColor Cyan
-Write-Host "  粘滞键/筛选键/切换键 : 已永久禁用" -ForegroundColor Cyan
-Write-Host "  系统还原/卷影复制 : 已彻底干掉" -ForegroundColor Cyan
-Write-Host "  重要 : 账户必须有密码才能远程连接" -ForegroundColor Yellow
-Write-Host "================================================" -ForegroundColor Cyan
+Set-Service w32time -StartupType Automatic
 
 
-
-解决系统卸载xbox game bar后，无端提示“需要新应用打开此 ms-gamingoverlay / ms-gamebar 链接” 的弹窗
+#=====================
+#解决系统卸载xbox game bar后，无端提示“需要新应用打开此 ms-gamingoverlay / ms-gamebar 链接” 的弹窗
 
 # 1. 关闭 Game DVR 录制功能（核心）
 reg add "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR" /v AppCaptureEnabled /t REG_DWORD /d 0 /f
