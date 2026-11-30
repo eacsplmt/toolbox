@@ -1,10 +1,6 @@
 #Requires -RunAsAdministrator
-
-Write-Host "开始优化..." -ForegroundColor Cyan
-
-1.打开系统保护设置：Win + R。按 Win + R 打开运行框，输入 sysdm.cpl 后回车，切换到顶部的 “系统保护” 选项卡。Verification: 列表中能看到 C:（系统）及各分区，且 C: 当前显示为“已启用”或“保护”。2.配置 C 盘并禁用系统保护：系统属性窗口。选中 C: 盘，点击下方的 “配置” 按钮；在弹出的窗口中选择 “禁用系统保护”，然后点击 “删除”（若“删除”按钮可点，先点删除现有还原点），再点“确定”。Verification: 回到“系统保护”主界面后，C: 盘右侧状态变为 “已关闭”。3.重新运行查询命令核对空间释放：管理员 PowerShell。回到 PowerShell 再次运行 Get-ComputerRestorePoint; vssadmin list shadowstorage 确认。Verification: Get-ComputerRestorePoint 提示找不到还原点，且 C: 盘“已用卷影副本存储空间”变为 0 字节（或明显下降）。
-
-
+关闭系统还原占用的空间
+1.在“系统保护”里关闭 C 盘保护并删除还原点：sysdm.cpl。按 Win + R 输入 sysdm.cpl 回车，切到 “系统保护” 选项卡；选中 C: 点 “配置” -> 选择 “禁用系统保护” -> 若“删除”按钮可用则点一下 -> 点 “确定”。Verification: 回到“系统保护”主窗口，C: 盘状态显示为 “已关闭”。2.强制清理 C 盘残留卷影副本：管理员 PowerShell。若关掉后仍有残留快照，在管理员 PowerShell 中执行 vssadmin delete shadows /for=C: /all /quiet（若提示确认输入 Y）。Verification: 命令提示已删除卷影副本，或显示没有可删除的卷影副本。
 # ============================================
 # 一、电源拉满
 # ============================================
