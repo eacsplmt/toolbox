@@ -278,3 +278,31 @@ Write-Host "  粘滞键/筛选键/切换键 : 已永久禁用" -ForegroundColor 
 Write-Host "  系统还原/卷影复制 : 已彻底干掉" -ForegroundColor Cyan
 Write-Host "  重要 : 账户必须有密码才能远程连接" -ForegroundColor Yellow
 Write-Host "================================================" -ForegroundColor Cyan
+
+
+
+解决系统卸载xbox game bar后，无端提示“需要新应用打开此 ms-gamingoverlay / ms-gamebar 链接” 的弹窗
+
+# 1. 关闭 Game DVR 录制功能（核心）
+reg add "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR" /v AppCaptureEnabled /t REG_DWORD /d 0 /f
+reg add "HKCU\System\GameConfigStore" /v GameDVR_Enabled /t REG_DWORD /d 0 /f
+
+# 2. 关闭手柄 Xbox 键唤起
+reg add "HKCU\SOFTWARE\Microsoft\GameBar" /v UseNexusForGameBarEnabled /t REG_DWORD /d 0 /f
+reg add "HKCU\SOFTWARE\Microsoft\GameBar" /v GamepadNexusChordEnabled /t REG_DWORD /d 0 /f
+
+# 3. 重定向三个协议到 systray.exe（防止弹窗）
+reg add "HKCR\ms-gamingoverlay" /f /ve /d "URL:ms-gamingoverlay"
+reg add "HKCR\ms-gamingoverlay" /f /v "URL Protocol" /d " "
+reg add "HKCR\ms-gamingoverlay" /f /v "NoOpenWith" /d " "
+reg add "HKCR\ms-gamingoverlay\shell\open\command" /f /ve /d "`"%SystemRoot%\System32\systray.exe`""
+
+reg add "HKCR\ms-gamebar" /f /ve /d "URL:ms-gamebar"
+reg add "HKCR\ms-gamebar" /f /v "URL Protocol" /d " "
+reg add "HKCR\ms-gamebar" /f /v "NoOpenWith" /d " "
+reg add "HKCR\ms-gamebar\shell\open\command" /f /ve /d "`"%SystemRoot%\System32\systray.exe`""
+
+reg add "HKCR\ms-gamebarservices" /f /ve /d "URL:ms-gamebarservices"
+reg add "HKCR\ms-gamebarservices" /f /v "URL Protocol" /d " "
+reg add "HKCR\ms-gamebarservices" /f /v "NoOpenWith" /d " "
+reg add "HKCR\ms-gamebarservices\shell\open\command" /f /ve /d "`"%SystemRoot%\System32\systray.exe`""
