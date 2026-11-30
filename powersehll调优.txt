@@ -88,22 +88,16 @@ Write-Host "  Windows Update 已掐死" -ForegroundColor Green
 # ============================================
 # 四、粘滞键/筛选键/切换键 永久禁用
 # ============================================
-Write-Host "禁用粘滞键/筛选键/切换键" -ForegroundColor Gray
-
-$path1 = "HKCU:\Control Panel\Accessibility\StickyKeys"
-if (!(Test-Path $path1)) { New-Item -Path $path1 -Force | Out-Null }
-Set-ItemProperty -Path $path1 -Name "Flags" -Value "506" -Type String
-
-$path2 = "HKCU:\Control Panel\Accessibility\ToggleKeys"
-if (!(Test-Path $path2)) { New-Item -Path $path2 -Force | Out-Null }
-Set-ItemProperty -Path $path2 -Name "Flags" -Value "58" -Type String
-
-$path3 = "HKCU:\Control Panel\Accessibility\FilterKeys"
-if (!(Test-Path $path3)) { New-Item -Path $path3 -Force | Out-Null }
-Set-ItemProperty -Path $path3 -Name "Flags" -Value "122" -Type String
-
-Write-Host "  粘滞键/筛选键/切换键 永久禁用" -ForegroundColor Green
-
+用设置界面（推荐，最彻底）
+按 Win + I 打开设置
+进入 辅助功能 → 键盘
+把下面三个全部关掉：
+黏滞键
+切换键
+筛选键
+尤其注意把「按 Shift 键五次可开启黏滞键」这类热键选项也关掉
+# 1. 黏滞键：禁用连按5次Shift (502)
+Set-ItemProperty "HKCU:\Control Panel\Accessibility\StickyKeys" -Name "Flags" -Value "502"
 # ============================================
 # 五、系统还原 + 卷影复制 全干掉
 # ============================================
